@@ -1,12 +1,20 @@
 import React, { useState, useMemo } from 'react';
-import { Link } from 'react-router-dom';
-import { Search, Filter } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Search, Filter, User, LogOut } from 'lucide-react';
 import { useFormStore, Template } from '../store';
+import { useAuthStore } from '../store/authStore';
 
 const Home: React.FC = () => {
   const { templates, setCurrentTemplate } = useFormStore();
+  const { user, isAuthenticated, logout } = useAuthStore();
+  const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('全部');
+
+  const handleLogout = () => {
+    logout();
+    navigate('/');
+  };
 
   // 获取所有分类
   const categories = useMemo(() => {
@@ -37,13 +45,47 @@ const Home: React.FC = () => {
             <div className="flex items-center">
               <h1 className="text-2xl font-bold text-blue-600">表单管理系统</h1>
             </div>
-            <div className="flex items-center">
-              <Link
-                to="/manage"
-                className="px-4 py-2 bg-orange-600 text-white rounded-md hover:bg-orange-700 transition-colors"
-              >
-                管理公司和客户
-              </Link>
+            <div className="flex items-center space-x-4">
+              {isAuthenticated ? (
+                <>
+                  <Link
+                    to="/manage"
+                    className="px-4 py-2 bg-orange-600 text-white rounded-md hover:bg-orange-700 transition-colors"
+                  >
+                    管理公司和客户
+                  </Link>
+                  <div className="relative">
+                    <button className="flex items-center space-x-2 px-4 py-2 bg-gray-100 rounded-md hover:bg-gray-200 transition-colors">
+                      <User className="h-5 w-5 text-gray-600" />
+                      <span className="text-sm font-medium text-gray-700">{user?.username}</span>
+                    </button>
+                    <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-10">
+                      <button
+                        onClick={handleLogout}
+                        className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                      >
+                        <LogOut className="h-4 w-4 inline mr-2" />
+                        退出登录
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <Link
+                    to="/login"
+                    className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50 transition-colors"
+                  >
+                    登录
+                  </Link>
+                  <Link
+                    to="/register"
+                    className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+                  >
+                    注册
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         </div>

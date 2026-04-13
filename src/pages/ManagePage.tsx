@@ -1,32 +1,55 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Plus, Edit, Trash2, Save, X } from 'lucide-react';
+import { ArrowLeft, Plus, Edit, Trash2, Save, X, Scan } from 'lucide-react';
 import { useFormStore, Company, Customer } from '../store';
+import { useAuthStore } from '../store/authStore';
 
 const ManagePage: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuthStore();
   const { 
-    companies, 
-    customers, 
+    getCompaniesByUser, 
+    getCustomersByUser, 
     addCompany, 
     updateCompany, 
     deleteCompany, 
     addCustomer, 
     updateCustomer, 
-    deleteCustomer 
+    deleteCustomer,
+    extractCompanyInfo
   } = useFormStore();
-
-  const [activeTab, setActiveTab] = useState<'companies' | 'customers'>('companies');
-  const [editingCompany, setEditingCompany] = useState<Company | null>(null);
-  const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
-  const [newCompany, setNewCompany] = useState<Omit<Company, 'id'>>({
+  
+  // 获取当前用户的公司和客户数据
+  const companies = getCompaniesByUser(user?.id || '');
+  const customers = getCustomersByUser(user?.id || '');
+  
+  // 智能识别相关状态
+  const [extractText, setExtractText] = useState('');
+  const [extractedInfo, setExtractedInfo] = useState<Omit<Company, 'id' | 'userId'>>({
     name: '',
     address: '',
     contact: '',
     phone: '',
-    email: ''
+    email: '',
+    taxId: '',
+    bankName: '',
+    bankAccount: ''
   });
-  const [newCustomer, setNewCustomer] = useState<Omit<Customer, 'id'>>({
+
+  const [activeTab, setActiveTab] = useState<'companies' | 'customers'>('companies');
+  const [editingCompany, setEditingCompany] = useState<Company | null>(null);
+  const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
+  const [newCompany, setNewCompany] = useState<Omit<Company, 'id' | 'userId'>>({
+    name: '',
+    address: '',
+    contact: '',
+    phone: '',
+    email: '',
+    taxId: '',
+    bankName: '',
+    bankAccount: ''
+  });
+  const [newCustomer, setNewCustomer] = useState<Omit<Customer, 'id' | 'userId'>>({
     name: '',
     address: '',
     contact: '',
@@ -35,9 +58,9 @@ const ManagePage: React.FC = () => {
   });
 
   const handleAddCompany = () => {
-    if (newCompany.name) {
-      addCompany(newCompany);
-      setNewCompany({ name: '', address: '', contact: '', phone: '', email: '' });
+    if (newCompany.name && user) {
+      addCompany(newCompany, user.id);
+      setNewCompany({ name: '', address: '', contact: '', phone: '', email: '', taxId: '', bankName: '', bankAccount: '' });
     }
   };
 
@@ -49,8 +72,8 @@ const ManagePage: React.FC = () => {
   };
 
   const handleAddCustomer = () => {
-    if (newCustomer.name) {
-      addCustomer(newCustomer);
+    if (newCustomer.name && user) {
+      addCustomer(newCustomer, user.id);
       setNewCustomer({ name: '', address: '', contact: '', phone: '', email: '' });
     }
   };
@@ -59,6 +82,24 @@ const ManagePage: React.FC = () => {
     if (editingCustomer && editingCustomer.name) {
       updateCustomer(editingCustomer);
       setEditingCustomer(null);
+    }
+  };
+
+  // 智能识别公司信息
+  const handleExtractCompanyInfo = () => {
+    if (extractText) {
+      const info = extractCompanyInfo(extractText);
+      setExtractedInfo(info);
+      setNewCompany({
+        name: info.name || '',
+        address: info.address || '',
+        phone: info.phone || '',
+        email: '',
+        contact: '',
+        taxId: info.taxId || '',
+        bankName: info.bankName || '',
+        bankAccount: info.bankAccount || ''
+      });
     }
   };
 
@@ -107,6 +148,31 @@ const ManagePage: React.FC = () => {
           <div className="bg-white rounded-lg shadow-md p-6">
             <div className="mb-6">
               <h2 className="text-lg font-semibold text-gray-900 mb-4">添加公司</h2>
+              
+              {/* 智能识别输入框 */}
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  智能识别公司信息
+                </label>
+                <div className="flex flex-col md:flex-row gap-2">
+                  <textarea
+                    value={extractText}
+                    onChange={(e) => setExtractText(e.target.value)}
+                    placeholder="粘贴公司信息，例如：\nSDM开票信息：\n开户名称：上海动米网络科技有限公司\n纳税人识别号：91310115342113259U\n地址及电话：上海市浦东新区杨高北路528号14幢1-5层  021-60943470\n开户银行及账号：招商银行股份有限公司上海分行营业部"
+                    className="flex-grow p-3 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                    rows={4}
+                  />
+                  <button
+                    onClick={handleExtractCompanyInfo}
+                    disabled={!extractText}
+                    className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed whitespace-nowrap"
+                  >
+                    <Scan className="h-4 w-4 inline mr-1" />
+                    智能识别
+                  </button>
+                </div>
+              </div>
+              
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="companyName" className="block text-sm font-medium text-gray-700 mb-1">
@@ -117,6 +183,18 @@ const ManagePage: React.FC = () => {
                     type="text"
                     value={newCompany.name}
                     onChange={(e) => setNewCompany({ ...newCompany, name: e.target.value })}
+                    className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="companyTaxId" className="block text-sm font-medium text-gray-700 mb-1">
+                    纳税人识别号
+                  </label>
+                  <input
+                    id="companyTaxId"
+                    type="text"
+                    value={newCompany.taxId}
+                    onChange={(e) => setNewCompany({ ...newCompany, taxId: e.target.value })}
                     className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                   />
                 </div>
@@ -133,6 +211,18 @@ const ManagePage: React.FC = () => {
                   />
                 </div>
                 <div>
+                  <label htmlFor="companyPhone" className="block text-sm font-medium text-gray-700 mb-1">
+                    电话
+                  </label>
+                  <input
+                    id="companyPhone"
+                    type="text"
+                    value={newCompany.phone}
+                    onChange={(e) => setNewCompany({ ...newCompany, phone: e.target.value })}
+                    className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                  />
+                </div>
+                <div>
                   <label htmlFor="companyContact" className="block text-sm font-medium text-gray-700 mb-1">
                     联系人
                   </label>
@@ -145,18 +235,6 @@ const ManagePage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label htmlFor="companyPhone" className="block text-sm font-medium text-gray-700 mb-1">
-                    电话
-                  </label>
-                  <input
-                    id="companyPhone"
-                    type="text"
-                    value={newCompany.phone}
-                    onChange={(e) => setNewCompany({ ...newCompany, phone: e.target.value })}
-                    className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                  />
-                </div>
-                <div className="md:col-span-2">
                   <label htmlFor="companyEmail" className="block text-sm font-medium text-gray-700 mb-1">
                     邮箱
                   </label>
@@ -165,6 +243,30 @@ const ManagePage: React.FC = () => {
                     type="email"
                     value={newCompany.email}
                     onChange={(e) => setNewCompany({ ...newCompany, email: e.target.value })}
+                    className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="companyBankName" className="block text-sm font-medium text-gray-700 mb-1">
+                    开户银行
+                  </label>
+                  <input
+                    id="companyBankName"
+                    type="text"
+                    value={newCompany.bankName}
+                    onChange={(e) => setNewCompany({ ...newCompany, bankName: e.target.value })}
+                    className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="companyBankAccount" className="block text-sm font-medium text-gray-700 mb-1">
+                    银行账号
+                  </label>
+                  <input
+                    id="companyBankAccount"
+                    type="text"
+                    value={newCompany.bankAccount}
+                    onChange={(e) => setNewCompany({ ...newCompany, bankAccount: e.target.value })}
                     className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                   />
                 </div>
@@ -193,16 +295,19 @@ const ManagePage: React.FC = () => {
                         公司名称
                       </th>
                       <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        地址
+                        纳税人识别号
                       </th>
                       <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        联系人
+                        地址
                       </th>
                       <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         电话
                       </th>
                       <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        邮箱
+                        开户银行
+                      </th>
+                      <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        银行账号
                       </th>
                       <th scope="col" className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                         操作
@@ -225,16 +330,16 @@ const ManagePage: React.FC = () => {
                             <td className="px-6 py-4 whitespace-nowrap">
                               <input
                                 type="text"
-                                value={editingCompany.address || ''}
-                                onChange={(e) => setEditingCompany({ ...editingCompany, address: e.target.value })}
+                                value={editingCompany.taxId || ''}
+                                onChange={(e) => setEditingCompany({ ...editingCompany, taxId: e.target.value })}
                                 className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                               />
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap">
                               <input
                                 type="text"
-                                value={editingCompany.contact || ''}
-                                onChange={(e) => setEditingCompany({ ...editingCompany, contact: e.target.value })}
+                                value={editingCompany.address || ''}
+                                onChange={(e) => setEditingCompany({ ...editingCompany, address: e.target.value })}
                                 className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                               />
                             </td>
@@ -248,9 +353,17 @@ const ManagePage: React.FC = () => {
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap">
                               <input
-                                type="email"
-                                value={editingCompany.email || ''}
-                                onChange={(e) => setEditingCompany({ ...editingCompany, email: e.target.value })}
+                                type="text"
+                                value={editingCompany.bankName || ''}
+                                onChange={(e) => setEditingCompany({ ...editingCompany, bankName: e.target.value })}
+                                className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                              />
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <input
+                                type="text"
+                                value={editingCompany.bankAccount || ''}
+                                onChange={(e) => setEditingCompany({ ...editingCompany, bankAccount: e.target.value })}
                                 className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                               />
                             </td>
@@ -275,26 +388,38 @@ const ManagePage: React.FC = () => {
                               {company.name}
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                              {company.address || '-'}
+                              {company.taxId || '-'}
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                              {company.contact || '-'}
+                              {company.address || '-'}
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                               {company.phone || '-'}
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                              {company.email || '-'}
+                              {company.bankName || '-'}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                              {company.bankAccount || '-'}
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                               <button
-                                onClick={() => setEditingCompany(company)}
+                                onClick={() => setEditingCompany({
+                                  ...company,
+                                  taxId: company.taxId || '',
+                                  address: company.address || '',
+                                  phone: company.phone || '',
+                                  contact: company.contact || '',
+                                  email: company.email || '',
+                                  bankName: company.bankName || '',
+                                  bankAccount: company.bankAccount || ''
+                                })}
                                 className="text-blue-600 hover:text-blue-900 mr-3"
                               >
                                 <Edit className="h-4 w-4 inline" />
                               </button>
                               <button
-                                onClick={() => deleteCompany(company.id)}
+                                onClick={() => deleteCompany(company.id, user?.id || '')}
                                 className="text-red-600 hover:text-red-900"
                               >
                                 <Trash2 className="h-4 w-4 inline" />
@@ -497,13 +622,19 @@ const ManagePage: React.FC = () => {
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                               <button
-                                onClick={() => setEditingCustomer(customer)}
+                                onClick={() => setEditingCustomer({
+                                  ...customer,
+                                  address: customer.address || '',
+                                  contact: customer.contact || '',
+                                  phone: customer.phone || '',
+                                  email: customer.email || ''
+                                })}
                                 className="text-blue-600 hover:text-blue-900 mr-3"
                               >
                                 <Edit className="h-4 w-4 inline" />
                               </button>
                               <button
-                                onClick={() => deleteCustomer(customer.id)}
+                                onClick={() => deleteCustomer(customer.id, user?.id || '')}
                                 className="text-red-600 hover:text-red-900"
                               >
                                 <Trash2 className="h-4 w-4 inline" />

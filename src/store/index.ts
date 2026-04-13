@@ -28,15 +28,20 @@ export interface FormData {
 // 公司和客户类型定义
 export interface Company {
   id: string;
+  userId: string;
   name: string;
   address?: string;
   contact?: string;
   phone?: string;
   email?: string;
+  taxId?: string;
+  bankName?: string;
+  bankAccount?: string;
 }
 
 export interface Customer {
   id: string;
+  userId: string;
   name: string;
   address?: string;
   contact?: string;
@@ -53,12 +58,15 @@ interface FormStore {
   setCurrentTemplate: (template: Template) => void;
   setFormData: (data: Record<string, any>) => void;
   resetFormData: () => void;
-  addCompany: (company: Omit<Company, 'id'>) => void;
+  addCompany: (company: Omit<Company, 'id' | 'userId'>, userId: string) => void;
   updateCompany: (company: Company) => void;
-  deleteCompany: (id: string) => void;
-  addCustomer: (customer: Omit<Customer, 'id'>) => void;
+  deleteCompany: (id: string, userId: string) => void;
+  getCompaniesByUser: (userId: string) => Company[];
+  addCustomer: (customer: Omit<Customer, 'id' | 'userId'>, userId: string) => void;
   updateCustomer: (customer: Customer) => void;
-  deleteCustomer: (id: string) => void;
+  deleteCustomer: (id: string, userId: string) => void;
+  getCustomersByUser: (userId: string) => Customer[];
+  extractCompanyInfo: (text: string) => Omit<Company, 'id' | 'userId'>;
 }
 
 // 初始模板数据
@@ -135,7 +143,7 @@ const initialTemplates: Template[] = [
 
 export const useFormStore = create<FormStore>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       templates: initialTemplates,
       currentTemplate: null,
       formData: {},
@@ -144,28 +152,81 @@ export const useFormStore = create<FormStore>()(
       setCurrentTemplate: (template) => set({ currentTemplate: template, formData: {} }),
       setFormData: (data) => set({ formData: data }),
       resetFormData: () => set({ formData: {} }),
-      addCompany: (company) => set((state) => ({
-        companies: [...state.companies, { ...company, id: Date.now().toString() }]
+      addCompany: (company, userId) => set((state) => ({
+        companies: [...state.companies, { ...company, id: Date.now().toString(), userId }]
       })),
       updateCompany: (updatedCompany) => set((state) => ({
         companies: state.companies.map(company => 
           company.id === updatedCompany.id ? updatedCompany : company
         )
       })),
-      deleteCompany: (id) => set((state) => ({
-        companies: state.companies.filter(company => company.id !== id)
+      deleteCompany: (id, userId) => set((state) => ({
+        companies: state.companies.filter(company => company.id !== id || company.userId !== userId)
       })),
-      addCustomer: (customer) => set((state) => ({
-        customers: [...state.customers, { ...customer, id: Date.now().toString() }]
+      getCompaniesByUser: (userId) => {
+        const state = get();
+        return state.companies.filter(company => company.userId === userId);
+      },
+      addCustomer: (customer, userId) => set((state) => ({
+        customers: [...state.customers, { ...customer, id: Date.now().toString(), userId }]
       })),
       updateCustomer: (updatedCustomer) => set((state) => ({
         customers: state.customers.map(customer => 
           customer.id === updatedCustomer.id ? updatedCustomer : customer
         )
       })),
-      deleteCustomer: (id) => set((state) => ({
-        customers: state.customers.filter(customer => customer.id !== id)
-      }))
+      deleteCustomer: (id, userId) => set((state) => ({
+        customers: state.customers.filter(customer => customer.id !== id || customer.userId !== userId)
+      })),
+      getCustomersByUser: (userId) => {
+        const state = get();
+        return state.customers.filter(customer => customer.userId === userId);
+      },
+      extractCompanyInfo: (text) => {
+        const companyInfo: Omit<Company, 'id' | 'userId'> = {};
+        
+        // 提取公司名称
+        const nameMatch = text.match(/(开户名称|公司名称|名称)[:：]\s*([^\n]+)/);
+        if (nameMatch) {
+          companyInfo.name = nameMatch[2].trim();
+        }
+        
+        // 提取纳税人识别号
+        const taxIdMatch = text.match(/(纳税人识别号|税号)[:：]\s*([^\n]+)/);
+        if (taxIdMatch) {
+          companyInfo.taxId = taxIdMatch[2].trim();
+        }
+        
+        // 提取地址和电话
+        const addressPhoneMatch = text.match(/(地址及电话|地址和电话|地址)[:：]\s*([^\n]+)/);
+        if (addressPhoneMatch) {
+          const addressPhone = addressPhoneMatch[2].trim();
+          // 尝试分离地址和电话
+          const phoneMatch = addressPhone.match(/([0-9\-]+)$/);
+          if (phoneMatch) {
+            companyInfo.phone = phoneMatch[1].trim();
+            companyInfo.address = addressPhone.replace(phoneMatch[1], '').trim();
+          } else {
+            companyInfo.address = addressPhone;
+          }
+        }
+        
+        // 提取开户银行和账号
+        const bankMatch = text.match(/(开户银行及账号|开户行及账号|开户银行|开户行)[:：]\s*([^\n]+)/);
+        if (bankMatch) {
+          const bankInfo = bankMatch[2].trim();
+          // 尝试分离银行名称和账号
+          const accountMatch = bankInfo.match(/([0-9]+)$/);
+          if (accountMatch) {
+            companyInfo.bankAccount = accountMatch[1].trim();
+            companyInfo.bankName = bankInfo.replace(accountMatch[1], '').trim();
+          } else {
+            companyInfo.bankName = bankInfo;
+          }
+        }
+        
+        return companyInfo;
+      }
     }),
     {
       name: 'form-storage'
